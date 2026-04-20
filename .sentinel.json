@@ -1,0 +1,6 @@
+{
+  "threshold": 80,
+  "pollIntervalMinutes": 5,
+  "trackWeekly": true,
+  "trackSession": true
+}
