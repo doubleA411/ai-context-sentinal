@@ -1,54 +1,92 @@
-# ai-context-sentinel
+# AI Context Sentinel
 
-Seamless context handoffs between **Cursor IDE** and **Claude Code CLI**. Keeps a `.ai-context/` directory in sync so neither tool ever loses context when you switch.
+Local context infrastructure for switching between **Cursor** and **Claude Code** without rebuilding the state of a repository by hand.
+
+Sentinel combines Git state, a lightweight repository map, Cursor's local workspace database, and Claude Code usage signals into a shared `.ai-context/` handoff directory. It runs locally and does not send repository context to a hosted Sentinel service.
+
+## Why it exists
+
+AI coding tools retain different slices of a development session. Moving from an IDE agent to a terminal agent usually means repeating the active task, changed files, errors, and recent decisions. Sentinel turns that information into an explicit, inspectable handoff protocol.
+
+## How it works
+
+```mermaid
+flowchart LR
+    G[Git status + diff + file map] --> C[context.md]
+    D[Cursor state.vscdb] --> U[from_cursor.md]
+    L[Claude Code /usage] --> W[sentinel watch]
+    W --> C
+    W --> U
+    X[Manual Claude /export] --> H[from_claude.md]
+    C --> R[Shared .ai-context directory]
+    U --> R
+    H --> R
+    R --> CC[CLAUDE.md protocol]
+    R --> CR[.cursorrules snapshot]
+```
+
+The result is deliberately file-based: developers can inspect, edit, exclude, or delete every piece of captured context.
 
 ## Install
 
-```bash
-npm install -g ai-context-sentinel
-```
-
-**Requirements:** Node.js ≥ 18, Git, Claude Code CLI
-
-## Quick Start
+The package is not currently published to the npm registry. Install the CLI directly from GitHub:
 
 ```bash
-# In your project root:
-sentinel init    # one-time setup
-sentinel watch   # start background monitor (keep running in a spare terminal)
+npm install --global github:doubleA411/ai-context-sentinel
 ```
 
-When Claude Code usage hits your threshold, sentinel tells you to run:
+Or run it from a source checkout:
+
+```bash
+git clone https://github.com/doubleA411/ai-context-sentinel.git
+cd ai-context-sentinel
+npm install
+npm link
 ```
+
+**Requirements:** Node.js 18+, Git, Cursor, and Claude Code.
+
+## Quick start
+
+Run these commands from the repository whose context you want to preserve:
+
+```bash
+sentinel init
+sentinel watch
+```
+
+`sentinel init` creates the local context directory and configuration, adds `.ai-context/` to `.gitignore`, injects a small read protocol into `CLAUDE.md` and `.cursorrules`, and configures a Claude Code Stop hook.
+
+When Sentinel reports that Claude usage has crossed the configured threshold, capture the Claude session explicitly:
+
+```text
 /export .ai-context/from_claude.md
 ```
 
-When you switch to Cursor, it reads `.ai-context/from_claude.md` automatically (injected into `.cursorrules` by `sentinel init`).
-
 ## Commands
 
-| Command | Description |
+| Command | What it does |
 |---|---|
-| `sentinel init` | Set up `.ai-context/`, `.sentinel.json`, inject rules into `CLAUDE.md` and `.cursorrules` |
-| `sentinel watch` | Background monitor — checks Claude usage every N minutes, always updates Cursor context |
-| `sentinel sync` | Manual one-shot sync of all context files |
-| `sentinel sync --cursor-only` | Only update `from_cursor.md` |
-| `sentinel sync --claude-only` | Only update `context.md` (Claude export still manual) |
-| `sentinel status` | Show Claude usage levels and last sync timestamps |
+| `sentinel init` | Creates the handoff directory, config, agent rules, and Claude Stop hook |
+| `sentinel watch` | Polls Cursor context and Claude usage in the foreground |
+| `sentinel sync` | Performs a one-shot Cursor and repository context sync |
+| `sentinel sync --cursor-only` | Refreshes only the Cursor handoff |
+| `sentinel sync --claude-only` | Refreshes the repository context; Claude session export remains manual |
+| `sentinel status` | Reports usage levels and last-sync timestamps |
 
-## Context Files
+## Context artifacts
 
-All files live in `.ai-context/` (gitignored by default):
+All generated handoff files live in `.ai-context/`, which is ignored by Git by default.
 
 | File | Contents | Updated by |
 |---|---|---|
-| `context.md` | Master index: active task, git diff, file map, last errors | Sentinel (auto on threshold) |
-| `from_cursor.md` | Recently modified files, Cursor Composer chat, active file | Sentinel (every poll cycle) |
-| `from_claude.md` | Claude session export | You, via `/export .ai-context/from_claude.md` in Claude Code |
+| `context.md` | Active task, Git changes, recent commits, repository map, and recent errors | Sentinel |
+| `from_cursor.md` | Cursor conversation signal, active file, and recently modified files | Sentinel |
+| `from_claude.md` | Exported Claude Code session context | Developer via `/export` |
 
 ## Configuration
 
-`sentinel init` creates `.sentinel.json` in your project root:
+`sentinel init` creates `.sentinel.json`:
 
 ```json
 {
@@ -59,39 +97,41 @@ All files live in `.ai-context/` (gitignored by default):
 }
 ```
 
-| Key | Default | Description |
-|---|---|---|
-| `threshold` | `80` | Usage % that triggers a context export |
-| `pollIntervalMinutes` | `5` | How often sentinel polls Claude usage |
-| `trackWeekly` | `true` | Trigger on weekly usage crossing threshold |
-| `trackSession` | `true` | Trigger on session usage crossing threshold |
+| Key | Default | Meaning |
+|---|---:|---|
+| `threshold` | `80` | Usage percentage that triggers the export reminder |
+| `pollIntervalMinutes` | `5` | Delay between foreground watch cycles |
+| `trackWeekly` | `true` | Include weekly Claude usage in threshold checks |
+| `trackSession` | `true` | Include current-session usage in threshold checks |
 
-## How It Works
+## Platform support
 
-```
-sentinel watch (running in background)
-       │
-       ├── Every 5 min: reads Cursor SQLite DB → updates from_cursor.md
-       │
-       └── Every 5 min: runs `claude /usage`
-                │
-                └── Session OR weekly ≥ threshold?
-                        ├── Yes → exports context.md, prompts you to run /export
-                        └── No  → logs current %
-```
+Sentinel looks for Cursor's local `state.vscdb` at the standard platform path:
 
-## Cursor SQLite Integration
-
-Sentinel attempts to read Cursor's internal SQLite database (`state.vscdb`) for Composer chat history and active file. This works on macOS, Linux, and Windows. If the DB schema differs from what sentinel expects, it falls back gracefully to git-based file tracking.
-
-## Platform Support
-
-| Platform | Cursor DB Path |
+| Platform | Path |
 |---|---|
 | macOS | `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` |
 | Linux | `~/.config/Cursor/User/globalStorage/state.vscdb` |
 | Windows | `%APPDATA%/Cursor/User/globalStorage/state.vscdb` |
 
+If the database is missing or its internal schema has changed, Sentinel falls back to Git-based repository context.
+
+## Current boundaries
+
+- Claude Code session export is intentionally manual; Sentinel only generates the reminder and repository-side context.
+- Cursor's SQLite schema and Claude Code's `/usage` output are not stable public APIs, so integrations can require maintenance when those products change.
+- `sentinel watch` is a foreground process. Process-manager or OS service integration is not included yet.
+- Generated context can contain source paths, diffs, and conversation excerpts. Review `.ai-context/` before sharing it.
+
+## Development
+
+```bash
+npm install
+npm test
+node ./bin/sentinel.js --help
+npm pack --dry-run
+```
+
 ## License
 
-MIT
+[MIT](./LICENSE) © Aakash Suresh

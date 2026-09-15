@@ -31,7 +31,7 @@ export function getClaudeUsage() {
     term.onExit(({ exitCode }) => {
       clearTimeout(timer);
       if (output) {
-        try { resolve(parse(output)); } catch (err) { reject(err); }
+        try { resolve(parseClaudeUsage(output)); } catch (err) { reject(err); }
       } else {
         reject(new Error(`claude /usage exited (${exitCode}) with no output`));
       }
@@ -49,7 +49,7 @@ export function getClaudeUsage() {
   });
 }
 
-function parse(raw) {
+export function parseClaudeUsage(raw) {
   const text = raw.replace(ANSI_RE, '');
 
   const sessionMatch = text.match(SESSION_REGEX);

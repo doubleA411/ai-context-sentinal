@@ -10,8 +10,17 @@
     "node": ">=18"
   },
   "scripts": {
-    "postinstall": "node -e \"const {execFileSync}=require('child_process'),{platform,arch}=require('process'),p=require('path');try{execFileSync('chmod',['+x',p.join(__dirname,'node_modules/node-pty/prebuilds',platform+'-'+arch,'spawn-helper')])}catch{}\""
+    "postinstall": "node -e \"const {execFileSync}=require('child_process'),{platform,arch}=require('process'),p=require('path');try{execFileSync('chmod',['+x',p.join(__dirname,'node_modules/node-pty/prebuilds',platform+'-'+arch,'spawn-helper')])}catch{}\"",
+    "test": "node --test",
+    "prepublishOnly": "npm test"
   },
+  "files": [
+    "bin",
+    "src",
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
   "dependencies": {
     "chalk": "^5.3.0",
     "commander": "^12.1.0",
@@ -28,8 +37,13 @@
     "claude-code"
   ],
   "license": "MIT",
+  "author": "Aakash Suresh",
   "repository": {
     "type": "git",
-    "url": "https://github.com/aakashsuresh/ai-context-sentinel.git"
+    "url": "git+https://github.com/doubleA411/ai-context-sentinel.git"
+  },
+  "homepage": "https://github.com/doubleA411/ai-context-sentinel#readme",
+  "bugs": {
+    "url": "https://github.com/doubleA411/ai-context-sentinel/issues"
   }
 }
